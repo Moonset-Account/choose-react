@@ -1,0 +1,239 @@
+generator client {
+
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                String           @id @default(cuid())
+  name              String?
+  email             String           @unique
+  emailVerified     DateTime?
+  password          String?
+  image             String?
+  phone             String?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  roleId            String?
+  
+  role              Role?            @relation(fields: [roleId], references: [id])
+  accounts          Account[]
+  sessions          Session[]
+  orders            Order[]
+  orderStatusLogs   OrderStatusLog[] @relation("OrderStatusLogs")
+  
+  @@map("users")
+}
+
+model Role {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  description String?
+  permissions String    @default("[]")
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  
+  users       User[]
+  
+  @@map("roles")
+}
+
+model Event {
+  id             String    @id @default(cuid())
+  title          String
+  slug           String    @unique
+  description    String?
+  coverImage     String?
+  location       String?
+  startDate      DateTime
+  endDate        DateTime
+  isPublished    Boolean   @default(false)
+  totalSeats     Int       @default(0)
+  availableSeats Int      @default(0)
+  createdBy      String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  
+  seatSections   SeatSection[]
+  orders         Order[]
+  promoCodes     PromoCode[]
+  
+  @@index([startDate])
+  @@index([isPublished])
+  @@map("events")
+}
+
+model SeatSection {
+  id          String    @id @default(cuid())
+  name        String
+  description String?
+  color       String?
+  price       Decimal   @db.Decimal(10, 2)
+  totalSeats  Int       @default(0)
+  eventId     String
+  
+  event       Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  seats       Seat[]
+  
+  @@index([eventId])
+  @@map("seat_sections")
+}
+
+model Seat {
+  id             String    @id @default(cuid())
+  row            String
+  number         Int
+  x              Int?
+  y              Int?
+  status         String    @default("AVAILABLE")
+  sectionId      String
+  orderId        String?
+  
+  section        SeatSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  order          Order?      @relation(fields: [orderId], references: [id])
+  tickets        Ticket[]    @relation("SeatTickets")
+  
+  @@unique([sectionId, row, number])
+  @@index([sectionId])
+  @@index([orderId])
+  @@map("seats")
+}
+
+model Order {
+  id               String    @id @default(cuid())
+  orderNumber      String    @unique
+  status           String    @default("PENDING")
+  totalAmount      Decimal   @db.Decimal(10, 2)
+  discountAmount   Decimal   @db.Decimal(10, 2) @default(0)
+  finalAmount      Decimal   @db.Decimal(10, 2)
+  paymentMethod    String?
+  paymentId        String?
+  paidAt           DateTime?
+  cancelledAt      DateTime?
+  refundedAt       DateTime?
+  userId           String?
+  eventId          String
+  promoCodeId      String?
+  buyerName        String?
+  buyerEmail       String?
+  buyerPhone       String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  
+  user             User?          @relation(fields: [userId], references: [id])
+  event            Event          @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  promoCode        PromoCode?     @relation(fields: [promoCodeId], references: [id])
+  seats            Seat[]
+  tickets          Ticket[]
+  statusLogs       OrderStatusLog[]
+  
+  @@index([userId])
+  @@index([eventId])
+  @@index([orderNumber])
+  @@index([status])
+  @@index([createdAt])
+  @@map("orders")
+}
+
+model OrderStatusLog {
+  id         String    @id @default(cuid())
+  orderId    String
+  status     String
+  note       String?
+  remark     String?
+  operatorId String?
+  createdAt  DateTime  @default(now())
+  
+  order      Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  operator   User?     @relation("OrderStatusLogs", fields: [operatorId], references: [id])
+  
+  @@index([orderId])
+  @@index([operatorId])
+  @@map("order_status_logs")
+}
+
+model PromoCode {
+  id             String    @id @default(cuid())
+  code           String    @unique
+  description    String?
+  discountType   String
+  discountValue  Decimal   @db.Decimal(10, 2)
+  minOrderAmount Decimal   @db.Decimal(10, 2) @default(0)
+  maxUses        Int?
+  usedCount      Int       @default(0)
+  validFrom      DateTime?
+  validUntil     DateTime?
+  isActive       Boolean   @default(true)
+  eventId        String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  
+  event          Event?    @relation(fields: [eventId], references: [id])
+  orders         Order[]
+  
+  @@index([eventId])
+  @@index([code])
+  @@map("promo_codes")
+}
+
+model Ticket {
+  id              String    @id @default(cuid())
+  ticketNumber    String    @unique
+  seatId          String?
+  orderId         String
+  isValid         Boolean   @default(true)
+  isUsed          Boolean   @default(false)
+  scannedAt       DateTime?
+  scannedBy       String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  
+  seat            Seat?     @relation("SeatTickets", fields: [seatId], references: [id])
+  order           Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  
+  @@index([orderId])
+  @@index([ticketNumber])
+  @@map("tickets")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+  
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
